@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Search, Trophy, Swords, Target, Crosshair, ChevronDown,
-  Gamepad2, Menu, X, TrendingUp, Shield, Map
+  Gamepad2, Menu, X, TrendingUp, Shield, Map, LoaderCircle
 } from "lucide-react";
+
+const API = "https://valorant-api.com/v1";
 
 const tabs = [
   { id: "overview", label: "전적 검색", icon: Search },
@@ -37,7 +39,7 @@ const agents = [
   { name: "세이지", role: "감시자", games: 11, win: "54.5%", kd: "0.98", hs: "22%" },
 ];
 
-const maps = [
+const mapStats = [
   { name: "어센트", games: 28, win: 71, attack: 68, defense: 74 },
   { name: "바인드", games: 22, win: 68, attack: 65, defense: 71 },
   { name: "로터스", games: 19, win: 53, attack: 61, defense: 45 },
@@ -46,11 +48,11 @@ const maps = [
 ];
 
 const weapons = [
-  { name: "밴달", kills: 428, hs: 32 },
-  { name: "팬텀", kills: 216, hs: 29 },
-  { name: "셰리프", kills: 92, hs: 48 },
-  { name: "오퍼레이터", kills: 74, hs: 67 },
-  { name: "고스트", kills: 58, hs: 41 },
+  { name: "밴달", english: "Vandal", kills: 428, hs: 32 },
+  { name: "팬텀", english: "Phantom", kills: 216, hs: 29 },
+  { name: "셰리프", english: "Sheriff", kills: 92, hs: 48 },
+  { name: "오퍼레이터", english: "Operator", kills: 74, hs: 67 },
+  { name: "고스트", english: "Ghost", kills: 58, hs: 41 },
 ];
 
 const ranks = [
@@ -60,6 +62,17 @@ const ranks = [
   { rank: 4, name: "OneTap#KR1", tier: "불멸 2", rr: 764, kd: "1.61" },
   { rank: 5, name: "Ghost#KR1", tier: "불멸 1", rr: 723, kd: "1.58" },
 ];
+
+type ApiItem = {
+  uuid: string;
+  displayName: string;
+  displayIcon?: string;
+  fullPortrait?: string;
+  listViewIcon?: string;
+  splash?: string;
+  role?: { displayName?: string; displayIcon?: string };
+  weaponStats?: { category?: string };
+};
 
 function SectionTitle({ eyebrow, title }: { eyebrow: string; title: string }) {
   return (
@@ -95,12 +108,62 @@ function StatCard({ stat }: { stat: typeof stats[number] }) {
   );
 }
 
+function ImageFallback({ label }: { label: string }) {
+  return (
+    <div className="flex h-full min-h-24 items-center justify-center text-xs font-bold tracking-widest text-neutral-700">
+      {label}
+    </div>
+  );
+}
+
 export default function Home() {
   const [activeTab, setActiveTab] = useState("overview");
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
   const [searched, setSearched] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
+
+  const [apiAgents, setApiAgents] = useState<ApiItem[]>([]);
+  const [apiMaps, setApiMaps] = useState<ApiItem[]>([]);
+  const [apiWeapons, setApiWeapons] = useState<ApiItem[]>([]);
+  const [imagesLoading, setImagesLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadImages() {
+      try {
+        const [agentResponse, mapResponse, weaponResponse] = await Promise.all([
+          fetch(`${API}/agents?isPlayableCharacter=true`),
+          fetch(`${API}/maps`),
+          fetch(`${API}/weapons`),
+        ]);
+
+        if (!agentResponse.ok || !mapResponse.ok || !weaponResponse.ok) {
+          throw new Error("이미지를 불러오지 못했습니다.");
+        }
+
+        const [agentData, mapData, weaponData] = await Promise.all([
+          agentResponse.json(),
+          mapResponse.json(),
+          weaponResponse.json(),
+        ]);
+
+        if (cancelled) return;
+
+        setApiAgents(agentData.data || []);
+        setApiMaps(mapData.data || []);
+        setApiWeapons(weaponData.data || []);
+      } catch (error) {
+        console.error("VALORANT 이미지 로딩 오류:", error);
+      } finally {
+        if (!cancelled) setImagesLoading(false);
+      }
+    }
+
+    loadImages();
+    return () => { cancelled = true; };
+  }, []);
 
   function searchPlayer() {
     if (!query.trim()) {
@@ -114,6 +177,10 @@ export default function Home() {
     setSearched(true);
     setNotice("현재는 디자인 데모입니다. 실제 계정 전적은 Riot API 승인 후 조회할 수 있습니다.");
   }
+
+  const findAgent = (name: string) => apiAgents.find((a) => a.displayName === name);
+  const findMap = (name: string) => apiMaps.find((m) => m.displayName === name);
+  const findWeapon = (name: string) => apiWeapons.find((w) => w.displayName === name);
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-transparent text-white selection:bg-red-500/40">
@@ -210,8 +277,8 @@ export default function Home() {
               <SectionTitle eyebrow="01 / PLAYER PROFILE" title="플레이어 대시보드" />
               <Panel className="mb-5 grid gap-6 p-6 md:grid-cols-2 md:p-8">
                 <div className="flex items-center gap-5">
-                  <div className="flex h-20 w-20 items-center justify-center border border-red-500/30 bg-black/50">
-                    <img src="https://media.valorant-api.com/competitivetiers/03621f52-342b-cf4e-4f86-9350a49c6d04/19/largeicon.png" alt="Diamond 2" className="h-16 w-16 object-contain" />
+                  <div className="flex h-20 w-20 items-center justify-center bg-transparent">
+                    <img src="https://media.valorant-api.com/competitivetiers/03621f52-342b-cf4e-4f86-9350a49c6d04/19/largeicon.png" alt="Diamond 2" className="h-20 w-20 object-contain drop-shadow-[0_0_15px_rgba(237,28,46,0.25)]" />
                   </div>
                   <div>
                     <div className="text-[9px] font-bold tracking-widest text-neutral-600">CURRENT RANK · DEMO</div>
@@ -249,40 +316,68 @@ export default function Home() {
         {activeTab === "agents" && (
           <section className="pt-16">
             <SectionTitle eyebrow="03 / AGENT PERFORMANCE" title="요원 분석" />
-            <p className="mb-8 text-sm text-neutral-500">요원별 플레이 성적과 승률을 확인하세요. 모든 수치는 디자인 데모용 샘플입니다.</p>
-            <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-              <StatCard stat={{ label: "가장 많이 사용", value: "제트", unit: "", change: "42게임", icon: Crosshair }} />
-              <StatCard stat={{ label: "최고 승률", value: "71.4", unit: "%", change: "제트", icon: Trophy }} />
-              <StatCard stat={{ label: "최고 K/D", value: "1.62", unit: "", change: "제트", icon: Target }} />
-              <StatCard stat={{ label: "플레이 요원", value: "5", unit: "명", change: "샘플", icon: Gamepad2 }} />
+            <p className="mb-8 text-sm text-neutral-500">실제 요원 이미지를 불러옵니다. 통계는 디자인 데모용 샘플입니다.</p>
+            {imagesLoading && <div className="mb-5 flex items-center gap-2 text-xs text-neutral-500"><LoaderCircle className="animate-spin" size={15} /> 요원 이미지 불러오는 중...</div>}
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
+              {agents.map((a) => {
+                const agent = findAgent(a.name);
+                return (
+                  <Panel key={a.name} className="group">
+                    <div className="relative flex h-52 items-center justify-center overflow-hidden bg-gradient-to-b from-[#26080d] to-[#090607]">
+                      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(237,28,46,0.2),transparent_70%)]" />
+                      {agent?.fullPortrait || agent?.displayIcon ? (
+                        <img src={agent.fullPortrait || agent.displayIcon} alt={a.name} className="relative z-10 h-full w-full object-contain object-bottom transition duration-500 group-hover:scale-110" />
+                      ) : <ImageFallback label={imagesLoading ? "LOADING" : a.name} />}
+                      <div className="absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-[#100a0c] to-transparent" />
+                      <span className="absolute bottom-3 left-4 z-20 text-[9px] font-black tracking-widest text-red-300">{a.role}</span>
+                    </div>
+                    <div className="p-4">
+                      <div className="text-lg font-black">{a.name}</div>
+                      <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                        <div><span className="text-neutral-600">승률</span><div className="mt-1 font-black text-red-400">{a.win}</div></div>
+                        <div><span className="text-neutral-600">K/D</span><div className="mt-1 font-black">{a.kd}</div></div>
+                      </div>
+                      <div className="mt-3 text-[10px] text-neutral-600">{a.games} GAMES · HS {a.hs}</div>
+                    </div>
+                  </Panel>
+                );
+              })}
             </div>
-            <Panel>
-              <div className="grid grid-cols-[1.3fr_0.7fr_0.6fr] border-b border-white/10 px-5 py-4 text-[9px] font-bold tracking-widest text-neutral-600 md:grid-cols-[1.5fr_0.7fr_0.7fr_0.7fr_0.7fr]"><span>요원</span><span>게임</span><span>승률</span><span className="hidden md:block">K/D</span><span className="hidden md:block">헤드샷</span></div>
-              {agents.map((a) => (
-                <div key={a.name} className="grid grid-cols-[1.3fr_0.7fr_0.6fr] items-center border-b border-white/[0.07] px-5 py-5 last:border-0 md:grid-cols-[1.5fr_0.7fr_0.7fr_0.7fr_0.7fr]">
-                  <div className="flex items-center gap-3"><div className="h-9 w-1 bg-gradient-to-b from-red-400 to-red-950" /><div><div className="font-black">{a.name}</div><div className="mt-1 text-[10px] text-neutral-600">{a.role}</div></div></div>
-                  <span className="text-xs text-neutral-400">{a.games}</span><span className="text-xs font-black text-[#ed1c2e]">{a.win}</span><span className="hidden text-xs md:block">{a.kd}</span><span className="hidden text-xs text-neutral-400 md:block">{a.hs}</span>
-                </div>
-              ))}
-            </Panel>
           </section>
         )}
 
         {activeTab === "maps" && (
           <section className="pt-16">
             <SectionTitle eyebrow="04 / MAP INTELLIGENCE" title="맵 분석" />
-            <p className="mb-8 text-sm text-neutral-500">맵별 승률과 공격·수비 성적을 비교합니다. 샘플 데이터입니다.</p>
-            <div className="grid gap-4 md:grid-cols-2">
-              {maps.map((m) => (
-                <Panel key={m.name} className="p-6">
-                  <div className="flex items-center justify-between"><div><div className="text-xl font-black">{m.name}</div><div className="mt-1 text-[10px] text-neutral-600">{m.games} MATCHES</div></div><div className="text-right"><div className="text-3xl font-black text-[#ed1c2e]">{m.win}%</div><div className="text-[9px] text-neutral-600">WIN RATE</div></div></div>
-                  <div className="mt-6 h-2 bg-neutral-800"><div className="h-full bg-gradient-to-r from-red-950 to-[#ff263d]" style={{ width: `${m.win}%` }} /></div>
-                  <div className="mt-6 grid grid-cols-2 gap-4 border-t border-white/10 pt-4">
-                    <div><div className="text-[9px] tracking-widest text-neutral-600">ATTACK</div><div className="mt-2 text-xl font-black">{m.attack}%</div></div>
-                    <div><div className="text-[9px] tracking-widest text-neutral-600">DEFENSE</div><div className="mt-2 text-xl font-black">{m.defense}%</div></div>
-                  </div>
-                </Panel>
-              ))}
+            <p className="mb-8 text-sm text-neutral-500">실제 맵 이미지를 표시합니다. 통계는 샘플 데이터입니다.</p>
+            {imagesLoading && <div className="mb-5 flex items-center gap-2 text-xs text-neutral-500"><LoaderCircle className="animate-spin" size={15} /> 맵 이미지 불러오는 중...</div>}
+            <div className="grid gap-5 md:grid-cols-2">
+              {mapStats.map((m) => {
+                const map = findMap(m.name);
+                return (
+                  <Panel key={m.name}>
+                    <div className="relative h-52 overflow-hidden bg-[#16090c]">
+                      {map?.splash || map?.listViewIcon ? (
+                        <img src={map.splash || map.listViewIcon} alt={m.name} className="h-full w-full object-cover transition duration-700 hover:scale-105" />
+                      ) : <ImageFallback label={imagesLoading ? "LOADING" : m.name} />}
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#100a0c] via-black/20 to-transparent" />
+                      <div className="absolute bottom-4 left-5">
+                        <div className="text-2xl font-black drop-shadow-lg">{m.name}</div>
+                        <div className="mt-1 text-[10px] font-bold tracking-widest text-neutral-300">{m.games} MATCHES</div>
+                      </div>
+                      <div className="absolute right-5 top-4 text-3xl font-black text-white drop-shadow-lg">{m.win}%</div>
+                    </div>
+                    <div className="p-5">
+                      <div className="mb-2 flex justify-between text-[10px] text-neutral-500"><span>WIN RATE</span><span>{m.win}%</span></div>
+                      <div className="h-2 bg-neutral-800"><div className="h-full bg-gradient-to-r from-red-950 to-[#ff263d]" style={{ width: `${m.win}%` }} /></div>
+                      <div className="mt-5 grid grid-cols-2 gap-4 border-t border-white/10 pt-4">
+                        <div><div className="text-[9px] tracking-widest text-neutral-600">ATTACK</div><div className="mt-2 text-xl font-black">{m.attack}%</div></div>
+                        <div><div className="text-[9px] tracking-widest text-neutral-600">DEFENSE</div><div className="mt-2 text-xl font-black">{m.defense}%</div></div>
+                      </div>
+                    </div>
+                  </Panel>
+                );
+              })}
             </div>
           </section>
         )}
@@ -290,21 +385,35 @@ export default function Home() {
         {activeTab === "weapons" && (
           <section className="pt-16">
             <SectionTitle eyebrow="05 / WEAPON PERFORMANCE" title="무기 분석" />
-            <p className="mb-8 text-sm text-neutral-500">무기별 킬 수와 헤드샷 비율을 확인합니다. 샘플 데이터입니다.</p>
+            <p className="mb-8 text-sm text-neutral-500">실제 게임 무기 이미지를 표시합니다. 통계는 샘플 데이터입니다.</p>
+            {imagesLoading && <div className="mb-5 flex items-center gap-2 text-xs text-neutral-500"><LoaderCircle className="animate-spin" size={15} /> 무기 이미지 불러오는 중...</div>}
             <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3">
               <StatCard stat={{ label: "최다 킬 무기", value: "밴달", unit: "", change: "428 KILLS", icon: Swords }} />
               <StatCard stat={{ label: "최고 헤드샷", value: "오퍼", unit: "", change: "67%", icon: Crosshair }} />
               <StatCard stat={{ label: "등록 무기", value: "5", unit: "", change: "샘플", icon: Target }} />
             </div>
-            <Panel className="p-5 md:p-7">
-              <div className="mb-6 grid grid-cols-[1fr_0.6fr_0.6fr] text-[9px] font-bold tracking-widest text-neutral-600"><span>WEAPON</span><span>KILLS</span><span>HEADSHOT</span></div>
-              {weapons.map((w) => (
-                <div key={w.name} className="mb-7 last:mb-0">
-                  <div className="grid grid-cols-[1fr_0.6fr_0.6fr] items-center text-sm"><span className="font-black">{w.name}</span><span>{w.kills}</span><span className="font-bold text-[#ed1c2e]">{w.hs}%</span></div>
-                  <div className="mt-3 h-1.5 bg-neutral-800"><div className="h-full bg-gradient-to-r from-red-950 to-[#ff263d]" style={{ width: `${w.kills / 500 * 100}%` }} /></div>
-                </div>
-              ))}
-            </Panel>
+            <div className="grid gap-4 md:grid-cols-2">
+              {weapons.map((w) => {
+                const weapon = findWeapon(w.english);
+                return (
+                  <Panel key={w.name} className="group grid grid-cols-[1fr_1fr] items-center gap-3 p-5 transition hover:border-red-500/40">
+                    <div className="flex h-28 items-center justify-center overflow-hidden">
+                      {weapon?.displayIcon ? (
+                        <img src={weapon.displayIcon} alt={w.name} className="max-h-24 w-full object-contain transition duration-500 group-hover:scale-110" />
+                      ) : <ImageFallback label={imagesLoading ? "LOADING" : w.name} />}
+                    </div>
+                    <div>
+                      <div className="text-xl font-black">{w.name}</div>
+                      <div className="mt-1 text-[9px] tracking-widest text-neutral-600">{w.english.toUpperCase()}</div>
+                      <div className="mt-5 grid grid-cols-2 gap-3">
+                        <div><div className="text-[9px] text-neutral-600">KILLS</div><div className="mt-1 text-lg font-black">{w.kills}</div></div>
+                        <div><div className="text-[9px] text-neutral-600">HEADSHOT</div><div className="mt-1 text-lg font-black text-red-400">{w.hs}%</div></div>
+                      </div>
+                    </div>
+                  </Panel>
+                );
+              })}
+            </div>
           </section>
         )}
 
